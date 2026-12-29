@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="fr" data-scene-state="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pomodoro voyage</title>
+<meta name="claude:search" content="Minuteur Pomodoro en français, au choix 25/5 ou 50/10. Une carte et une vue de la route montrent le trajet de 5000 km en trois séances de travail : désert, jungle, puis montagne jusqu’au sommet.">
+<style>
+:root{--bg:#eef2f4;--fg:#17303a;--mut:#51676f;--card:#fff;--acc:#c8372d;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101c24;--fg:#e8f0f2;--mut:#9db2ba;--card:#1b2b35;--acc:#e8574c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101c24;--fg:#e8f0f2;--mut:#9db2ba;--card:#1b2b35;--acc:#e8574c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:16px}
+h1{font-size:1.3rem;margin:0 0 12px}
+canvas{width:100%;display:block;border-radius:12px}
+#temps{font-size:clamp(3.5rem,18vw,6rem);font-weight:800;text-align:center;font-variant-numeric:tabular-nums;line-height:1.2}
+p{margin:6px 0;text-align:center}
+.r{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:8px;border:2px solid var(--fg);background:var(--card);color:var(--fg);cursor:pointer}
+button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+#go{background:var(--acc);border-color:var(--acc);color:#fff;min-width:140px}
+button:disabled{opacity:.45;cursor:default}
+progress{width:100%;height:14px;accent-color:var(--acc)}
+small{color:var(--mut)}
+#carte{display:block;width:100%;max-height:60vh;margin:auto}
+#carte text{font:bold 15px system-ui;fill:#17303a}
+
+html[data-scene-state="loading"] #carte{display:none!important}
+html:not([data-scene-state="loading"]) #chargement3d{display:none}
+#chargement3d{min-height:150px;display:grid;place-items:center;background:var(--card);border-radius:12px;color:var(--mut)}
+#progression{background:var(--card);border-radius:12px;padding:14px 16px;margin:12px 0}
+#progression h2{font-size:1.1rem;margin:0}
+#progression p{text-align:left;margin:5px 0}
+#progression select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--mut);border-radius:8px;padding:8px;width:100%}
+#xpBarre{accent-color:#27946b}
+#gainXP{font-weight:600;color:var(--mut)}
+</style>
+<style>
+#xpHud,#xpRoute,#aideVoiture,#annoncePhase{position:absolute;z-index:4;color:#fff;background:#142832eb;border:1px solid #a8c0cc66;border-radius:10px;font:600 13px system-ui,sans-serif}
+#routeCadre{position:relative}#xpRoute{top:10px;left:10px;padding:8px 11px;pointer-events:none}
+#xpHud{top:10px;left:10px;padding:8px 11px;pointer-events:none;min-width:122px}
+#xpHud progress{display:block;width:110px;height:6px;margin-top:4px;accent-color:#57d5a0}
+#aideVoiture{right:10px;bottom:10px;padding:8px 10px;max-width:190px;text-align:center;pointer-events:none}
+#annoncePhase{top:24%;left:50%;transform:translateX(-50%);padding:12px 20px;text-align:center;max-width:85%;width:max-content;pointer-events:none;box-shadow:0 5px 22px #0005}
+#annoncePhase.horsScene{position:fixed;z-index:50}
+.hudSecours{position:static!important;display:inline-block;margin:8px 0}
+#annoncePhase.visible{animation:apparitionPhase .45s ease-out both}
+@keyframes apparitionPhase{from{opacity:0;transform:translate(-50%,14px) scale(.94)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+#testPanel input{width:65px;padding:5px;border-radius:6px}
+#niveauTestEtat{display:block;margin-top:5px}
+#annoncePhase[hidden],#aideVoiture[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){#annoncePhase.visible{animation:none}}
+@media(max-width:480px){#xpHud{top:6px;left:6px;padding:5px 7px}#aideVoiture{font-size:11px;max-width:130px}}
+</style>
+<style>
+:root{color-scheme:dark;--bg:#0c1722;--fg:#e9f3f6;--mut:#a7bcc7;--card:#172735;--acc:#41c4bb}
+@media(prefers-color-scheme:light){:root:not([data-theme]){--bg:#0c1722;--fg:#e9f3f6;--mut:#a7bcc7;--card:#172735;--acc:#41c4bb}}
+body{background:radial-gradient(ellipse at 80% 0%,#1b3548 0%,#0c1722 55%);min-height:100vh}
+main{max-width:1220px;padding:clamp(14px,3vw,38px)}
+button{border:1px solid #496071;background:#213746;color:var(--fg);border-radius:10px}
+button:hover:not(:disabled){border-color:#62d1c7}
+button:focus-visible,canvas:focus-visible{outline:3px solid #68e2d5;outline-offset:3px}
+#menuPrincipal h1{font-size:clamp(1.8rem,4vw,3rem);line-height:1.1;margin:0 0 5px;letter-spacing:-.04em}
+.surTitre{font-size:.75rem;letter-spacing:.18em;text-transform:uppercase;color:#7ed9d1;font-weight:800}
+.menuEntete{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.menuEntete p{text-align:left;color:var(--mut)}
+.badgeNiveau{background:#203b4a;border:1px solid #416576;border-radius:14px;padding:10px 15px;white-space:nowrap;color:#b6f2e8;font-weight:700}
+.heroMondes{overflow:hidden;border-radius:20px;border:1px solid #395666;background:#16435a;margin:0 0 20px}
+.heroMondes svg{display:block;width:100%;height:auto;min-height:125px}
+.menuColonnes{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(250px,.8fr);gap:18px;align-items:start}
+.panneauMenu,#progression,#carnet,#menuPrincipal #testPanel{background:var(--card);border:1px solid #344b5b;border-radius:16px;padding:16px}
+.panneauMenu h2,#progression h2{font-size:1.15rem;margin:0 0 10px}
+.panneauMenu p{color:var(--mut);text-align:left}
+.cartesMenu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.carteChoix{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;min-height:155px;padding:12px;overflow:hidden;position:relative}
+.carteChoix strong,.carteChoix small{position:relative}
+.carteChoix small{font-weight:500;color:#c3d6df;line-height:1.3}
+.carteChoix[aria-pressed="true"]{border:2px solid #63d9ca;background:#254353;color:white;box-shadow:0 0 0 2px #63d9ca33}
+.apercuCarte{height:64px;width:100%;border-radius:7px;display:block}
+.modeMenu{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.modeMenu button{padding:8px 12px}
+.modeMenu button[aria-pressed="true"]{background:#285550;border-color:#65cbbd;color:#e4fff8}
+.actionsMenu{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
+#lancerJeu{background:#55d4c3;color:#102b31;border-color:#55d4c3;font-weight:800;padding:11px 22px}
+#menuPrincipal #testPanel{position:static;max-width:none;margin:12px 0;color:var(--fg)}
+#menuPrincipal #testPanel p{text-align:left}
+#menuPrincipal #testPanel summary,#carnet summary{cursor:pointer;font-weight:700}
+#menuPrincipal #testPanel small{color:var(--mut)}
+#menuPrincipal #testPanel input{background:#10212c;color:white;border:1px solid #587183}
+#progression{margin:0 0 12px}
+#progression label[for="choixCarte"],#choixCarte,#prochaineCarte{display:none!important}
+#carnet{margin-bottom:12px}
+#confirmationMenu{margin-top:12px;padding:12px;background:#263c4a;border-radius:10px}
+#confirmationMenu p{margin:0 0 8px}
+#jeu{max-width:1180px;margin:auto}
+.barreJeu{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.barreJeu button{padding:8px 12px}
+.tempsJeu{margin-left:auto;display:flex;gap:10px;align-items:center}
+#jeu #temps{font-size:clamp(1.7rem,4vw,2.8rem);line-height:1;font-variant-numeric:tabular-nums}
+#jeu #etat{margin:0;color:var(--mut);font-size:.85rem}
+#jeu #scene{border:1px solid #405767}
+#jeu #scene.plein{border:0}
+#jeu .progressionTrajet{margin:10px 0;color:var(--mut);font-size:.9rem}
+#jeu #km{text-align:left;margin:3px 0}
+#jeu #barre{height:7px;accent-color:#56cdbd}
+.commandesJeu{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.commandesJeu button{padding:7px 12px}
+#go{background:#55d4c3;color:#102b31;border-color:#55d4c3;min-width:auto}
+#jeu #recharge{background:var(--card)}
+@media(max-width:760px){.menuColonnes{grid-template-columns:1fr}.menuEntete{align-items:flex-start}.badgeNiveau{font-size:.8rem;padding:7px 9px}.carteChoix{min-height:140px}.tempsJeu{margin-left:0}.barreJeu{justify-content:space-between}}
+@media(max-width:420px){.cartesMenu{grid-template-columns:1fr}.carteChoix{min-height:0}.apercuCarte{height:45px}}
+</style>
+
+<style>
+html,body{min-height:100%;background:#211e1a}
+body.modeMenu{overflow:hidden;font-family:Arial,Helvetica,sans-serif}
+body.modeMenu main{padding:0;margin:0;max-width:none;position:relative;z-index:2;pointer-events:none}
+#menuBackdrop{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;background:#39342c}
+#menuIllustration{position:absolute;inset:0;width:100%;height:100%}
+html[data-scene-state="ready"] #menuIllustration{display:none}
+#menuBackdrop::after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(30,26,23,.98) 0%,rgba(30,26,23,.95) 23%,rgba(30,26,23,.73) 37%,rgba(30,26,23,.15) 61%,transparent 78%),linear-gradient(0deg,rgba(30,26,23,.60),transparent 25%);pointer-events:none}
+#menuBackdrop #scene{position:absolute!important;inset:0;width:100%;height:100%;border:0;border-radius:0;overflow:hidden}
+#menuBackdrop #scene canvas{width:100%!important;height:100%!important;border-radius:0}
+#menuBackdrop #scene > :not(canvas){display:none!important}
+#menuPrincipal{--encre:#f4ede1;--secondaire:#c9bfb1;--accent:#dfaa79;pointer-events:auto;width:min(455px,100%);height:100dvh;overflow:auto;padding:clamp(25px,5.4vh,68px) clamp(25px,3.5vw,58px);color:var(--encre);scrollbar-width:thin}
+#menuPrincipal .menuEntete{display:block;margin:0 0 clamp(22px,4vh,42px)}
+#menuPrincipal .menuEntete .surTitre{display:none}
+#menuPrincipal h1{font:400 clamp(2.35rem,3.5vw,3.5rem)/1.03 Georgia,'Times New Roman',serif;letter-spacing:-.055em;color:var(--encre);margin:0 0 12px}
+#menuPrincipal .menuEntete p{font:400 .95rem/1.5 Arial,Helvetica,sans-serif;color:var(--secondaire);text-align:left;margin:0}
+#badgeMenu{display:block;border:0;background:none;border-radius:0;padding:0;margin-top:12px;font-size:.8rem;color:var(--accent);font-weight:600}
+#menuPrincipal .menuColonnes{display:block}
+#menuPrincipal .panneauMenu{background:none;border:0;padding:0}
+#menuPrincipal .panneauMenu .surTitre{display:none}
+#menuPrincipal .panneauMenu h2{font:600 .81rem/1.3 Arial,Helvetica,sans-serif;letter-spacing:.035em;text-transform:none;color:var(--secondaire);margin:0 0 8px}
+#menuPrincipal .cartesMenu{display:grid;grid-template-columns:1fr;gap:0;border-top:1px solid #ffffff25}
+#menuPrincipal .carteChoix{display:grid;grid-template-columns:28px 1fr;grid-template-rows:auto auto;align-items:center;gap:0 7px;min-height:57px;padding:8px 4px 8px 2px;border:0;border-bottom:1px solid #ffffff25;border-radius:0;background:none;box-shadow:none;text-align:left;color:var(--encre)}
+#menuPrincipal .carteChoix::before{content:attr(data-numero);grid-column:1;grid-row:1/3;color:var(--secondaire);font:400 .72rem/1 Arial,Helvetica,sans-serif}
+#menuPrincipal .carteChoix .apercuCarte{display:none}
+#menuPrincipal .carteChoix strong,#menuPrincipal .carteChoix small{grid-column:2;align-self:center}
+#menuPrincipal .carteChoix strong{font-size:.94rem;font-weight:600;line-height:1.25}
+#menuPrincipal .carteChoix small{font-size:.73rem;color:var(--secondaire);line-height:1.3}
+#menuPrincipal .carteChoix[aria-pressed=true]{border:0;border-bottom:1px solid #ffffff25;background:none;box-shadow:inset 2px 0 var(--accent);padding-left:9px}
+#menuPrincipal .carteChoix[aria-pressed=true]::before{color:var(--accent)}
+#menuPrincipal .carteChoix:disabled{opacity:.58}
+#menuPrincipal .modeMenu{display:flex;gap:8px;margin:0 0 18px}
+#menuPrincipal .modeMenu button{padding:7px 10px;font-size:.79rem;border:1px solid #ffffff38;border-radius:5px;background:none;color:var(--encre)}
+#menuPrincipal .modeMenu button[aria-pressed=true]{background:#45392e;border-color:var(--accent);color:var(--encre)}
+#menuPrincipal .actionsMenu{display:grid;grid-template-columns:1fr;gap:7px;margin:0}
+#menuPrincipal #lancerJeu{width:100%;padding:11px 16px;border:1px solid #e6b58a;border-radius:5px;background:#e6b58a;color:#282019;font-size:.94rem;font-weight:700}
+#menuPrincipal #neuf{border:0;background:none;color:var(--secondaire);padding:5px;font-size:.8rem;text-decoration:underline;text-underline-offset:3px}
+#menuPrincipal #neuf[hidden],#menuPrincipal #menuStatut[hidden]{display:none!important}
+#menuPrincipal #menuStatut{font-size:.77rem;color:var(--secondaire);text-align:left;margin:0 0 10px}
+#archivesMenu{border-top:1px solid #ffffff30;margin-top:18px;padding-top:12px}
+#archivesMenu>summary{font-size:.88rem;color:var(--encre);font-weight:600;cursor:pointer}
+#archivesMenu #progression,#archivesMenu #carnet{background:none;border:0;border-radius:0;padding:0;margin:12px 0;color:var(--encre)}
+#archivesMenu #progression h2{font:400 1.2rem/1.2 Georgia,'Times New Roman',serif;color:var(--encre)}
+#archivesMenu p,#archivesMenu small{color:var(--secondaire)}
+#confirmationMenu{background:#362c23!important;color:var(--encre)}
+#jeu{--fg:#f4ede1;--mut:#c9bfb1;--card:#332b23;--acc:#dfaa79;color:var(--fg)}
+#jeu .barreJeu button{background:#332b23;border-color:#716355;color:#f4ede1;border-radius:5px}
+#jeu #go{background:#e6b58a;border-color:#e6b58a;color:#282019}
+#jeu #recharge{background:#332b23;color:#f4ede1}
+#jeu progress{accent-color:#dfaa79}
+#jeu #scene #hud button,#jeu #scene #sceneMenu summary{background:#29241feb;border-color:#b6a08a99;color:#fff4e5}
+#jeu #scene #xpHud,#jeu #scene #aideVoiture,#jeu #scene #annoncePhase,#jeu #scene #testPanel{background:#29241feb;border-color:#b6a08a77;color:#fff4e5}
+#sceneSlot{display:contents}
+#jeu #scene #testPanel{position:absolute;top:auto;right:auto;bottom:52px;left:10px;z-index:6;max-height:calc(100% - 80px);overflow:auto;margin:0;background:#142936f5}
+#jeu #scene #testPanel:not([open]){padding:6px 10px}
+#jeu #scene #testPanel input{color:#eef7f7;background:#203846;border:1px solid #577181}
+#jeu #scene #testPanel small{display:block;color:#bed0d6}
+#jeu #scene #hud{justify-content:flex-end}
+#sonDirect{display:flex;align-items:center;gap:7px}
+#sonDirect input{width:65px;accent-color:#d9a779}
+#sonDirect button{white-space:nowrap}
+#jeu #scene.plein #testPanel{bottom:60px}
+@media(max-width:700px){
+ #menuBackdrop::after{background:linear-gradient(90deg,#1e1a17ed,#1e1a17b0),linear-gradient(0deg,#1e1a17a0,transparent)}
+ #menuPrincipal{width:min(455px,100%);padding:24px 21px}
+ #jeu #scene #testPanel{bottom:48px}
+ #sonDirect input{width:45px}
+ #jeu #scene #hud,#jeu #scene.plein #hud{top:42px;left:8px;right:8px;bottom:auto;flex-wrap:wrap}
+ #jeu #scene #menuCorps{z-index:10}
+}
+@media(max-height:680px) and (min-width:701px){
+ #menuPrincipal{padding-top:22px;padding-bottom:22px}
+ #menuPrincipal .menuEntete{margin-bottom:16px}
+ #menuPrincipal h1{font-size:2.5rem}
+ #menuPrincipal .menuEntete p{display:none}
+}
+</style>
+<script src="./assets/script-01.js"></script>
+</head>
+<body>
+<div id="menuBackdrop" aria-hidden="true"><svg id="menuIllustration" preserveAspectRatio="xMidYMid slice" aria-hidden="true" viewBox="0 0 1100 290" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Une navette traverse le monde marin, la ville et les montagnes">
+ <defs>
+  <linearGradient id="menu-fond" x2="1" y2="0"><stop stop-color="#063650"/><stop offset=".37" stop-color="#146a80"/><stop offset=".58" stop-color="#344e70"/><stop offset="1" stop-color="#b7835b"/></linearGradient>
+  <linearGradient id="menu-sol" x2="0" y2="1"><stop stop-color="#ad825e"/><stop offset="1" stop-color="#4d4b50"/></linearGradient>
+  <linearGradient id="menu-verre" x2="0" y2="1"><stop stop-color="#b8eef0"/><stop offset="1" stop-color="#376c89"/></linearGradient>
+  <linearGradient id="menu-rayon" x2="0" y2="1"><stop stop-color="#a8f5e9" stop-opacity=".4"/><stop offset="1" stop-color="#a8f5e9" stop-opacity="0"/></linearGradient>
+  <filter id="menu-lueur"><feGaussianBlur stdDeviation="5"/></filter>
+ </defs>
+ <path fill="url(#menu-fond)" d="M0 0h1100v290H0z"/>
+ <g fill="url(#menu-rayon)"><path d="M35 0h20l85 220h-65z"/><path d="M130 0h16l53 215h-48z"/><path d="M230 0h9l42 200h-35z"/></g>
+ <path fill="#286475" d="M0 221q65-35 123-11t108-10q49-30 112 1t122 18v71H0z"/>
+ <g stroke-linecap="round" fill="none" stroke-width="4">
+  <path stroke="#60a999" d="M28 239q-10-35 2-66m-2 46-16-22m16 8 16-22M83 244q-8-35 5-55m-5 39-13-19m16 3 14-16"/>
+  <path stroke="#dd947e" d="M164 241v-42m0 25-14-16m14 6 14-18m-14 7-7-13"/>
+ </g>
+ <g fill="#a5dfe0" opacity=".7">
+  <path d="M47 110q12-10 25 0-13 10-25 0l-8 7v-14z"/><path d="M105 137q10-8 20 0-10 8-20 0l-7 6v-12z"/>
+  <path d="M165 92q11-9 23 0-12 9-23 0l-8 6v-12z"/>
+ </g>
+ <g fill="#a9dce4" opacity=".75"><circle cx="31" cy="82" r="3"/><circle cx="44" cy="66" r="2"/><circle cx="94" cy="51" r="3"/><circle cx="127" cy="84" r="2"/><circle cx="205" cy="58" r="3"/></g>
+ <g fill="#344b65">
+  <path d="M290 221v-58h28v58zm35 0V129h37v92zm41 0V148h25v73zm28 0V103h35v118zm39 0V136h31v85zm37 0V88h37v133zm41 0V115h34v106zm38 0V69h34v152zm39 0V110h37v111zm39 0V98h31v123zm35 0V137h28v84zm30 0V118h35v103z"/>
+ </g>
+ <g stroke="#e6c392" stroke-width="3" opacity=".75" stroke-dasharray="5 6">
+  <path d="M333 140v69m10-69v69m58-93v91m11-91v91m67-109v110m12-110v110m67-129v123m12-123v123m69-85v81m12-81v81"/>
+ </g>
+ <path fill="#8a7668" d="M665 224l82-87 31 27 66-88 51 55 43-48 82 98 45-51 35 39v121H665z"/>
+ <path fill="url(#menu-sol)" d="M655 241l79-57 48 26 68-65 45 39 48-53 75 83 48-27 34 30v73H655z"/>
+ <path fill="#687653" d="M690 247l47-27 44 19 66-56 26 23 62-56 50 53 29-13 86 50v50H690z" opacity=".85"/>
+ <path d="M20 194Q240 60 420 115T740 121q150-42 326-30" fill="none" stroke="#9ddce0" stroke-width="1.5" stroke-dasharray="5 8" opacity=".65"/>
+ <g transform="translate(555 112) rotate(-8)">
+  <ellipse cx="0" cy="12" rx="52" ry="8" fill="#80d9ff" opacity=".5" filter="url(#menu-lueur)"/>
+  <path fill="#258a9c" stroke="#a3dfe1" stroke-width="1.5" d="M-49 3l15-15 46-6 30 10 11 12-17 12-64 4z"/>
+  <path fill="url(#menu-verre)" d="M-25-11l28-8 22 9-10 7-43 1z"/>
+  <path fill="#4a7189" d="M-33 6l-28 13 35-4 24-9z"/>
+  <path fill="#8ff1ff" d="M-49 4l-16 3 16 5z"/>
+ </g>
+</svg></div>
+<main>
+<section id="menuPrincipal" aria-label="Menu principal">
+ <header class="menuEntete">
+  <div class="surTitre">Carnet d’exploration</div>
+  <h1>Pomodoro Voyage</h1>
+  <p>Un minuteur pour voyager pendant tes séances de travail.</p>
+  <div class="badgeNiveau" id="badgeMenu">Niveau 0</div>
+ </header>
+ <div class="menuColonnes"><section class="panneauMenu">
+  <h2>Destination</h2><div class="cartesMenu"><button class="carteChoix" data-carte-menu="0" type="button">
+     
+     <strong>Route des continents</strong><small>Disponible</small>
+    </button>
+<button class="carteChoix" data-carte-menu="1" type="button">
+     
+     <strong>Traversée des trois mondes</strong><small>Niveau 2 requis</small>
+    </button>
+  
+  </div>
+  <h2 style="margin-top:18px">Rythme de travail</h2>
+  <div class="modeMenu"><button id="m25">25 min / 5 min</button><button id="m50">50 min / 10 min</button></div>
+  <p id="menuStatut"></p>
+  <div class="actionsMenu"><button id="lancerJeu">Lancer le jeu</button><button id="neuf">Nouveau voyage</button></div>
+  <div id="confirmationMenu" hidden><p>Commencer un nouveau voyage effacera la progression du trajet en cours. Ton XP sera conservée.</p>
+   <button id="confirmerMenu">Confirmer</button> <button id="annulerMenu">Annuler</button></div>
+ </section></div>
+ <details id="archivesMenu"><summary>Carnet de voyage</summary><section id="progression" aria-label="Progression du voyageur">
+<h2 id="niveauTitre">Niveau 0</h2>
+<p id="xpTxt"></p><progress id="xpBarre" max="300" value="0" aria-label="Expérience du niveau"></progress>
+<p id="gainXP" role="status"></p>
+<label for="choixCarte">Carte du prochain voyage</label>
+<select id="choixCarte"></select>
+<p><small id="prochaineCarte"></small></p>
+</section>
+<div id="carnet" hidden><ul id="listeCarnet"></ul></div></details>
+
+</section>
+<section id="jeu" hidden>
+ <header class="barreJeu">
+  <button id="retourMenu">‹ Menu principal</button>
+  <div class="commandesJeu"><button id="vCarte">Carte 3D</button><button id="vRoute">Vue route</button></div>
+  <div class="tempsJeu"><div><div id="temps">50:00</div><p id="etat"></p></div>
+   <div class="commandesJeu"><button id="go">Démarrer</button><button id="reset">Réinitialiser</button><button id="passer">Passer la pause</button></div>
+  </div>
+ </header>
+ <div id="chargement3d" role="status">Chargement de la carte 3D…</div>
+<div id="sceneSlot"></div>
+<div id="scene"><canvas id="c3" role="img" tabindex="0" aria-label="Carte en 3D. Appuie sur Entrée pour suivre le véhicule." style="display:none;touch-action:pan-y"></canvas><div id="xpHud"><span id="xpHudTxt">Niveau 0 · 0 XP</span><progress id="xpHudBarre" max="300" value="0" aria-label="XP du niveau"></progress></div>
+<div id="aideVoiture">Appuie sur le véhicule pour le suivre.</div>
+<div id="annoncePhase" role="status" aria-live="polite" hidden></div>
+<details id="testPanel"><summary>🧪 Tests · temps et niveaux</summary>
+<p>Reculer ou avancer le minuteur</p><div class="testButtons">
+<button data-retour="1500">−25 min</button><button data-retour="300">−5 min</button><button data-retour="60">−1 min</button><button data-avance="60">+1 min</button><button data-avance="300">+5 min</button>
+<button data-avance="1500">+25 min</button><button data-avance="3000">+50 min</button>
+<button id="finPhase">Fin de phase</button></div>
+<p>Aller directement à une zone</p><div class="testButtons">
+<button data-zone="0">Désert</button><button data-zone="1">Jungle</button><button data-zone="2">Montagne</button></div>
+<p>Tester les niveaux et les cartes</p><div class="testButtons">
+<button id="moinsNiveau" type="button">−1</button>
+<input id="niveauSaisi" type="number" min="0" max="100" step="1" value="0" aria-label="Niveau de test">
+<button id="plusNiveau" type="button">+1</button>
+<button id="niveauReel" type="button">Revenir au niveau réel</button></div>
+<small id="niveauTestEtat"></small>
+<small>Les tests de temps et les niveaux simulés ne rapportent pas d’XP réelle.</small></details>
+<div id="hud"><details id="sceneMenu"><summary>Vues</summary><div id="menuCorps"></div></details></div>
+</div>
+<div id="erreur3d" hidden role="alert" style="padding:12px;background:#fff1d6;color:#493512;border-radius:10px;margin:10px 0">
+<strong>La 3D n’a pas pu démarrer.</strong>
+<p style="text-align:left">Vérifie que ton navigateur prend en charge WebGL et que l’accélération graphique est activée. Essaie aussi un navigateur récent sur ordinateur.</p>
+<button id="reessai3d" type="button">Réessayer la 3D</button>
+</div>
+<svg id="carte" viewBox="0 0 360 480" role="img" aria-label="Carte du trajet, du désert au sommet de la montagne">
+<rect id="fondMontagne" width="360" height="160" fill="#b9c9dc"/><rect id="fondMilieu" y="160" width="360" height="160" fill="#8cbf8a"/><rect id="fondDebut" y="320" width="360" height="160" fill="#ecca88"/>
+<g id="decorContinents">
+<path d="M40 160L180 30L320 160Z" fill="#77849c"/><path d="M147 61L180 30L213 61Z" fill="#fff"/>
+<path fill="#2f7a4b" d="M20 285l22-55 22 55zM55 300l22-55 22 55zM265 250l22-55 22 55zM300 290l22-55 22 55zM285 310l18-45 18 45z"/>
+<path fill="none" stroke="#3a6b35" stroke-width="9" stroke-linecap="round" d="M55 415v-40M55 398h-14v-14M305 450v-40M305 434h14v-14"/>
+</g>
+<g id="decorMondes" style="display:none">
+ <path fill="#9c7656" d="M0 155l75-69 38 29 67-81 53 60 44-42 83 103z"/>
+ <path fill="#69784e" d="M0 156l68-32 51 17 60-54 34 33 55-30 92 67z"/>
+ <path fill="#4c687b" d="M18 311v-67h31v67zm37 0v-96h34v96zm42 0v-73h33v73zm39 0V201h36v110zm43 0v-83h32v83zm39 0v-99h36v99zm44 0v-69h35v69zm43 0v-91h37v91z"/>
+ <g fill="#a0dfd6"><path d="M30 375q15-12 31 0-16 12-31 0l-10 8v-16z"/><path d="M266 401q12-9 25 0-13 9-25 0l-8 6v-12z"/></g>
+ <path fill="#387d78" d="M0 458q72-30 145-12t110-5q50-20 105 1v38H0z"/>
+</g>
+<g fill="none" stroke="#3b3f46" stroke-width="8" stroke-linecap="round"><path id="s0" d="M60 455C300 440 330 380 200 320"/><path id="s1" d="M200 320C70 260 90 200 210 160"/><path id="s2" d="M210 160C300 130 110 100 180 36"/></g>
+<circle cx="200" cy="320" r="6" fill="#fff"/><circle cx="210" cy="160" r="6" fill="#fff"/>
+<text id="labelMontagne" x="14" y="22">Montagne</text><text id="labelMilieu" x="14" y="182">Jungle</text><text id="labelDebut" x="14" y="342">Désert</text><text x="30" y="475">Départ, 0 km</text><text x="196" y="28">Arrivée, 5000 km</text>
+<circle id="point" cx="60" cy="455" r="11" fill="#c8372d" stroke="#fff" stroke-width="3"/>
+</svg>
+<div id="routeCadre" hidden><canvas id="c" width="720" height="340" role="img" aria-label="Voiture sur la route"></canvas>
+<div id="xpRoute">Niveau 0 · 0 XP</div></div>
+
+ <div id="recharge" hidden><div class="chargeHead">⚡ Recharge <strong id="chargeTxt">0 %</strong></div><progress id="charge" max="100" value="0"></progress></div>
+ <div class="progressionTrajet"><progress id="barre" max="5000" value="0" aria-label="Trajet total"></progress><p id="km"></p></div>
+</section>
+</main>
+<script src="./assets/script-02.js"></script>
+<style>
+#scene{position:relative}#scene canvas{border-radius:12px}
+#scene.plein{position:fixed;inset:0;z-index:20;background:#000}
+#scene.plein canvas{width:100%;height:100%;border-radius:0}
+#scene{overflow:hidden;border-radius:12px}
+#scene.plein{border-radius:0;width:100vw;height:100dvh;overflow:hidden;background:#c6d9d4}
+#recharge{padding:12px 16px;background:var(--card);border-radius:12px;margin:12px 0}
+[hidden]{display:none!important}
+.chargeHead{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+#charge{accent-color:#24a876}
+#hudCharge{background:#102a25dd;color:#a7ffd2;border-radius:8px;padding:6px 10px;font-weight:700}
+#hudCharge progress{display:block;width:120px;height:8px;accent-color:#40e49b}
+#scene.plein #hud{bottom:calc(16px + env(safe-area-inset-bottom,0px));background:#10212b99;border-radius:14px;padding:8px}
+#hud{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:flex;gap:6px;justify-content:center;flex-wrap:wrap;align-items:center}
+#hud button{padding:6px 12px}
+#testPanel{position:absolute;top:10px;right:10px;max-width:min(320px,calc(100% - 20px));background:#172a35ed;color:#fff;border:1px solid #a8c0cc66;border-radius:12px;padding:8px 12px;z-index:3;font-size:13px}
+#testPanel summary{cursor:pointer;font-weight:700}
+#testPanel.testSecours{position:static;margin:12px 0;max-width:none}
+#testPanel p{text-align:left;margin:8px 0 4px}
+#testPanel small{color:#c5d6df}
+.testButtons{display:flex;flex-wrap:wrap;gap:4px}
+.testButtons button{font-size:12px;padding:4px 8px;border:1px solid #a5becb;background:#284555;color:white}
+#ht{background:#000a;color:#fff;border-radius:8px;padding:6px 12px;font-weight:800;font-variant-numeric:tabular-nums}
+
+#hud,#scene.plein #hud{top:10px;right:10px;left:auto;bottom:auto;background:transparent;padding:0;justify-content:flex-end;z-index:5;flex-wrap:nowrap}
+#hud button,#sceneMenu summary{font:600 13px system-ui,sans-serif;border:1px solid #a8c0cc88;border-radius:9px;background:#142832e8;color:white;padding:8px 11px;cursor:pointer}
+#sceneMenu{position:relative;color:white}
+#sceneMenu summary{list-style:none}
+#sceneMenu summary::-webkit-details-marker{display:none}
+#menuCorps{position:absolute;right:0;top:36px;display:grid;gap:5px;min-width:145px}
+#sceneMenu:not([open]) #menuCorps{display:none}
+#menuCorps button{text-align:left}
+#ht{font-size:13px;padding:7px 9px}
+#testPanel{top:auto;right:auto;bottom:10px;left:10px}
+#scene.plein,#scene:fullscreen{width:100vw;height:100dvh;border-radius:0}
+#scene:fullscreen canvas{width:100%;height:100%;border-radius:0}
+#hudCharge{font-size:12px}
+@media(max-width:480px){#ht{display:none}#hud,#scene.plein #hud{gap:4px;right:6px;top:6px}}
+</style>
+<!-- Three.js r128
+The MIT License
+
+Copyright © 2010-2021 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+-->
+<script src="./assets/script-03.js"></script>
+<script src="./assets/script-04.js"></script>
+<script src="./assets/script-05.js"></script>
+<script src="./assets/script-06.js"></script>
+<script src="./assets/script-07.js"></script>
+</body>
+</html>
